@@ -1,7 +1,7 @@
 #!/bin/bash
 # Archive Extractor for Unraid: runs one extraction, test or compression job.
 # Usage: extract.sh <job-id>
-# api.php leaves the parameters in /tmp/archive.extractor/jobs/<id>/params
+# api.php leaves the parameters in /var/run/archive.extractor/jobs/<id>/params
 # (one KEY=base64-value line per parameter).
 
 PLUGIN=archive.extractor
@@ -9,7 +9,7 @@ BIN=/usr/local/emhttp/plugins/$PLUGIN/bin/7zz
 NOTIFY=/usr/local/emhttp/webGui/scripts/notify
 
 JOB="$1"
-DIR="/tmp/$PLUGIN/jobs/$JOB"
+DIR="/var/run/$PLUGIN/jobs/$JOB"
 [[ "$JOB" =~ ^[A-Za-z0-9-]+$ && -d "$DIR" ]] || exit 1
 cd "$DIR" || exit 1
 
@@ -222,8 +222,13 @@ if [[ "$MODE" != t && "$CHOWN" == 1 && $rc -le 1 ]]; then
     chown -R nobody:users -- "$DEST" 2>/dev/null
   else
     # Only what came out of the archive (top level of each extracted path).
+    # The names come from the archive: skip "." and "..", and only chown a
+    # path that really is inside DEST.
+    REALDEST=$(realpath -- "$DEST")
     grep -a '^- ' log | cut -c3- | cut -d/ -f1 | sort -u | while IFS= read -r top; do
-      [[ -n "$top" && -e "$DEST/$top" ]] && chown -R nobody:users -- "$DEST/$top" 2>/dev/null
+      [[ -n "$top" && "$top" != . && "$top" != .. && -e "$DEST/$top" ]] || continue
+      [[ "$(realpath -- "$DEST/$top")" == "$REALDEST"/* ]] || continue
+      chown -R nobody:users -- "$DEST/$top" 2>/dev/null
     done
   fi
 fi
