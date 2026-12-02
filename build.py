@@ -8,7 +8,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent
 NAME = "archive.extractor"
-AUTHOR = "viktortrass"
+AUTHOR = "viktortras"
 REPO = "viktortrass/unraid-archive-extractor"
 BRANCH = "main"
 
