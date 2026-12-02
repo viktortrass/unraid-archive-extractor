@@ -1,3 +1,8 @@
+###2026.12.02
+- Security: the owner change after an extraction only touches paths that are really inside the destination (archive names such as ".." are skipped). Thanks to the Community Applications review.
+- Jobs are kept in /var/run/archive.extractor instead of /tmp.
+- Plugin author added to the Community Applications template.
+
 ###2026.11.29d
 - Dialogs now take their background from the page on older themes (Unraid 6.12 has no --background-color variable).
 - Checked against the Unraid 6.12.15 and 7.0 webGUI sources. On 6.12 the right-click entries need the Dynamix File Manager plugin.
