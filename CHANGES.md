@@ -1,3 +1,6 @@
+###2026.12.17
+- Prevent data loss when skipping existing files. Skip mode now keeps all original volumes even if 7-Zip reports success. The extraction dialog disables automatic deletion in this mode.
+
 ###2026.12.02
 - Security: the owner change after an extraction only touches paths that are really inside the destination (archive names such as ".." are skipped). Thanks to the Community Applications review.
 - Jobs are kept in /var/run/archive.extractor instead of /tmp.

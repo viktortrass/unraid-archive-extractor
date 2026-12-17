@@ -286,11 +286,20 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
       + '<div class="ae-row"><label>' + T('options') + '</label><div class="ae-checks">'
       + '<label><input type="checkbox" id="ae-chown"' + (d.chown ? ' checked' : '') + '> ' + T('opt_chown') + '</label>'
       + '<label><input type="checkbox" id="ae-notify"' + (d.notify ? ' checked' : '') + '> ' + T('opt_notify') + '</label>'
-      + '<label><input type="checkbox" id="ae-del"> ' + T('opt_delete') + '</label>'
+      + '<label><input type="checkbox" id="ae-del" disabled> ' + T('opt_delete') + '</label>'
       + '</div></div>'
+      + '<div class="ae-hint" id="ae-delete-hint">' + T('delete_hint') + '</div>'
       + '<div class="ae-hint" id="ae-vols"></div>'
       + '<div class="ae-foot"><button type="button" id="ae-test" title="' + esc(T('test_tip')) + '">' + T('test') + '</button><span style="flex:1"></span><button type="button" id="ae-cancel">' + T('cancel') + '</button><button type="button" id="ae-ok"><strong>' + T('extract') + '</strong></button></div>');
-    $('#ae-ow').val(d.overwrite);
+    function syncDelete(){
+      var policy = $('#ae-ow').val();
+      var blocked = policy !== 'overwrite' && policy !== 'rename';
+      if (blocked) $('#ae-del').prop('checked', false);
+      $('#ae-del').prop('disabled', blocked);
+      $('#ae-delete-hint').toggle(blocked);
+    }
+    $('#ae-ow').val(d.overwrite).on('change', syncDelete);
+    syncDelete();
     var folder = '';
     function final(){ $('#ae-final').text(T('will_extract', ($('#ae-sub').prop('checked') && folder ? join($('#ae-dest').val(), folder) : $('#ae-dest').val()))); }
     api('suggest', {archive: file}).done(function(r){

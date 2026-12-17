@@ -2,7 +2,7 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "archive.extractor">
 <!ENTITY author    "viktortrass">
-<!ENTITY version   "2026.12.02">
+<!ENTITY version   "2026.12.17">
 <!ENTITY launch    "Tools/ArchiveExtractor">
 <!ENTITY gitURL    "https://raw.githubusercontent.com/viktortrass/unraid-archive-extractor/main">
 <!ENTITY pluginURL "&gitURL;/&name;.plg">
@@ -16,6 +16,9 @@
         support="https://github.com/viktortrass/unraid-archive-extractor/issues">
 
 <CHANGES>
+###2026.12.17
+- Prevent data loss when skipping existing files. Skip mode now keeps all original volumes even if 7-Zip reports success. The extraction dialog disables automatic deletion in this mode.
+
 ###2026.12.02
 - Security: the owner change after an extraction only touches paths that are really inside the destination (archive names such as ".." are skipped). Thanks to the Community Applications review.
 - Jobs are kept in /var/run/archive.extractor instead of /tmp.
@@ -348,11 +351,20 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
       + '<div class="ae-row"><label>' + T('options') + '</label><div class="ae-checks">'
       + '<label><input type="checkbox" id="ae-chown"' + (d.chown ? ' checked' : '') + '> ' + T('opt_chown') + '</label>'
       + '<label><input type="checkbox" id="ae-notify"' + (d.notify ? ' checked' : '') + '> ' + T('opt_notify') + '</label>'
-      + '<label><input type="checkbox" id="ae-del"> ' + T('opt_delete') + '</label>'
+      + '<label><input type="checkbox" id="ae-del" disabled> ' + T('opt_delete') + '</label>'
       + '</div></div>'
+      + '<div class="ae-hint" id="ae-delete-hint">' + T('delete_hint') + '</div>'
       + '<div class="ae-hint" id="ae-vols"></div>'
       + '<div class="ae-foot"><button type="button" id="ae-test" title="' + esc(T('test_tip')) + '">' + T('test') + '</button><span style="flex:1"></span><button type="button" id="ae-cancel">' + T('cancel') + '</button><button type="button" id="ae-ok"><strong>' + T('extract') + '</strong></button></div>');
-    $('#ae-ow').val(d.overwrite);
+    function syncDelete(){
+      var policy = $('#ae-ow').val();
+      var blocked = policy !== 'overwrite' && policy !== 'rename';
+      if (blocked) $('#ae-del').prop('checked', false);
+      $('#ae-del').prop('disabled', blocked);
+      $('#ae-delete-hint').toggle(blocked);
+    }
+    $('#ae-ow').val(d.overwrite).on('change', syncDelete);
+    syncDelete();
     var folder = '';
     function final(){ $('#ae-final').text(T('will_extract', ($('#ae-sub').prop('checked') && folder ? join($('#ae-dest').val(), folder) : $('#ae-dest').val()))); }
     api('suggest', {archive: file}).done(function(r){
@@ -989,6 +1001,7 @@ function ae_strings($lang) {
       'ow_rename' => 'Save the new one under another name',
       'options' => 'Options', 'opt_chown' => 'Set owner to nobody:users (the usual for shares)',
       'opt_notify' => 'Send an Unraid notification when finished',
+      'delete_hint' => 'Skip mode keeps all original volumes because some files may be skipped.',
       'opt_delete' => 'Delete the archive (and all its parts) if extraction succeeds',
       'parts' => 'Archive with %s parts: all of them will be read automatically.',
       'test' => 'Test', 'test_tip' => 'Check the archive without extracting anything', 'extract' => 'Extract',
@@ -1040,6 +1053,7 @@ function ae_strings($lang) {
       'ow_rename' => 'Guardar el nuevo con otro nombre',
       'options' => 'Opciones', 'opt_chown' => 'Dejar los ficheros como nobody:users (lo normal en los shares)',
       'opt_notify' => 'Avisar con una notificación de Unraid al terminar',
+      'delete_hint' => 'Al saltar ficheros existentes se conservan todos los volúmenes originales.',
       'opt_delete' => 'Borrar el archivo (y todos sus volúmenes) si se extrae sin errores',
       'parts' => 'Archivo de %s partes: se leerán todas automáticamente.',
       'test' => 'Probar', 'test_tip' => 'Comprobar que el archivo está bien sin extraer nada', 'extract' => 'Extraer',
@@ -1117,6 +1131,7 @@ if [[ "$UILANG" == es ]]; then
   MSG=([title]="Extraer archivos" [noarchive]="ERROR: no existe el archivo %s" [nobin]="ERROR: falta el binario de 7-Zip (%s). Reinstala el plugin."
     [testing]="Probando %s" [extracting]="Extrayendo %s" [dest]="Destino: %s" [nodest]="ERROR: no se pudo crear la carpeta de destino"
     [cancelled]="Cancelado por el usuario." [testok]="Prueba correcta: el archivo está bien." [ok]="Extracción terminada correctamente."
+    [kept]="Se conservan los originales porque el modo saltar puede omitir ficheros sin avisar."
     [deleted]="Borrado: %s" [warn]="Terminado con avisos (revisa el log). No se ha borrado nada."
     [badpw]="ERROR: contraseña incorrecta." [needpw]="ERROR: el archivo tiene contraseña." [cleaned]="Quitada la carpeta a medias %s"
     [missing]="ERROR: falta alguna parte del archivo (¿descarga incompleta?)." [rc]="ERROR: 7-Zip terminó con código %s."
@@ -1129,6 +1144,7 @@ else
   MSG=([title]="Archive Extractor" [noarchive]="ERROR: the archive does not exist: %s" [nobin]="ERROR: the 7-Zip binary is missing (%s). Reinstall the plugin."
     [testing]="Testing %s" [extracting]="Extracting %s" [dest]="Destination: %s" [nodest]="ERROR: could not create the destination folder"
     [cancelled]="Cancelled by the user." [testok]="Test passed: the archive is OK." [ok]="Extraction finished successfully."
+    [kept]="Originals retained because skip mode may silently omit files."
     [deleted]="Deleted: %s" [warn]="Finished with warnings (check the log). Nothing was deleted."
     [badpw]="ERROR: wrong password." [needpw]="ERROR: the archive is password protected." [cleaned]="Removed the incomplete folder %s"
     [missing]="ERROR: a part of the archive is missing (incomplete download?)." [rc]="ERROR: 7-Zip exited with code %s."
@@ -1325,8 +1341,15 @@ if (( rc == 0 )); then
   if [[ "$MODE" == t ]]; then
     log "$(M testok)"
   else
-    log "$(M ok)"
-    if [[ "$DELETE" == 1 && -s volumes ]]; then
+    # -aos can return 0 even when every member was skipped.
+    if [[ "$DELETE" == 1 && "$AO" == -aos ]]; then
+      state=warning
+      log "$(M kept)"
+    else
+      log "$(M ok)"
+    fi
+    if [[ "$DELETE" == 1 && "$MODE" == x && -s volumes &&
+          ( "$AO" == -aoa || "$AO" == -aou ) ]]; then
       while IFS= read -r -d '' v; do
         rm -f -- "$v" && log "$(M deleted "$v")"
       done < volumes

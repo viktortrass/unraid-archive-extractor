@@ -14,6 +14,7 @@ The interface follows the Unraid language (English and Spanish).
 - Optional password (never shown in the process list, removed when the job ends).
 - Destination, subfolder, what to do with existing files, `nobody:users` owner,
   notification and optional deletion of the original after a clean extraction.
+  Skip mode always keeps all original volumes, even in an empty destination.
 - Live progress, log, cancel, integrity test and contents view.
 - Compress files and folders into .7z, .zip, .tar, .tar.gz, .tar.zst or .tar.xz: compression level,
   optional password (7z/zip, AES-256), hidden file names (7z) and split parts. (RAR can only be created by WinRAR.)
@@ -46,7 +47,8 @@ derecho del explorador de Unraid (Main/Shares → Browse). La interfaz sale en e
   y el resto de formatos que lee 7-Zip.
 - Multiparte: `.part1.rar`, `.rar` + `.r00`, `.7z.001` / `.zip.001`, `.zip` + `.z01`.
 - Contraseña opcional, destino, subcarpeta, propietario `nobody:users`, notificación y borrado
-  opcional del original. Progreso, log, cancelación, prueba de integridad y vista del contenido.
+  opcional del original. Con «No tocarlo (saltar)» se conservan todos los volúmenes
+  originales, incluso si el destino está vacío. Progreso, log, cancelación, prueba de integridad y vista del contenido.
 - Comprimir ficheros y carpetas en .7z, .zip, .tar, .tar.gz, .tar.zst o .tar.xz, con nivel de compresión,
   contraseña (7z/zip), nombres ocultos (7z) y partes.
 

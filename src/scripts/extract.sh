@@ -34,6 +34,7 @@ if [[ "$UILANG" == es ]]; then
   MSG=([title]="Extraer archivos" [noarchive]="ERROR: no existe el archivo %s" [nobin]="ERROR: falta el binario de 7-Zip (%s). Reinstala el plugin."
     [testing]="Probando %s" [extracting]="Extrayendo %s" [dest]="Destino: %s" [nodest]="ERROR: no se pudo crear la carpeta de destino"
     [cancelled]="Cancelado por el usuario." [testok]="Prueba correcta: el archivo está bien." [ok]="Extracción terminada correctamente."
+    [kept]="Se conservan los originales porque el modo saltar puede omitir ficheros sin avisar."
     [deleted]="Borrado: %s" [warn]="Terminado con avisos (revisa el log). No se ha borrado nada."
     [badpw]="ERROR: contraseña incorrecta." [needpw]="ERROR: el archivo tiene contraseña." [cleaned]="Quitada la carpeta a medias %s"
     [missing]="ERROR: falta alguna parte del archivo (¿descarga incompleta?)." [rc]="ERROR: 7-Zip terminó con código %s."
@@ -46,6 +47,7 @@ else
   MSG=([title]="Archive Extractor" [noarchive]="ERROR: the archive does not exist: %s" [nobin]="ERROR: the 7-Zip binary is missing (%s). Reinstall the plugin."
     [testing]="Testing %s" [extracting]="Extracting %s" [dest]="Destination: %s" [nodest]="ERROR: could not create the destination folder"
     [cancelled]="Cancelled by the user." [testok]="Test passed: the archive is OK." [ok]="Extraction finished successfully."
+    [kept]="Originals retained because skip mode may silently omit files."
     [deleted]="Deleted: %s" [warn]="Finished with warnings (check the log). Nothing was deleted."
     [badpw]="ERROR: wrong password." [needpw]="ERROR: the archive is password protected." [cleaned]="Removed the incomplete folder %s"
     [missing]="ERROR: a part of the archive is missing (incomplete download?)." [rc]="ERROR: 7-Zip exited with code %s."
@@ -242,8 +244,15 @@ if (( rc == 0 )); then
   if [[ "$MODE" == t ]]; then
     log "$(M testok)"
   else
-    log "$(M ok)"
-    if [[ "$DELETE" == 1 && -s volumes ]]; then
+    # -aos can return 0 even when every member was skipped.
+    if [[ "$DELETE" == 1 && "$AO" == -aos ]]; then
+      state=warning
+      log "$(M kept)"
+    else
+      log "$(M ok)"
+    fi
+    if [[ "$DELETE" == 1 && "$MODE" == x && -s volumes &&
+          ( "$AO" == -aoa || "$AO" == -aou ) ]]; then
       while IFS= read -r -d '' v; do
         rm -f -- "$v" && log "$(M deleted "$v")"
       done < volumes
