@@ -1,6 +1,9 @@
 Menu='Buttons'
 Link='nav-user'
+Cond="basename(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH)) == 'Browse' || basename(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH)) == 'Tools' || basename(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH)) == 'ArchiveExtractor'"
 ---
+<!-- This hides the button from appearing in the header menu.  The class is the filename of the .page file -->
+<style>.ArchiveExtractorMenu { display:none !important; }</style>
 <?php
 require_once '/usr/local/emhttp/plugins/archive.extractor/include/i18n.php';
 $ae_lang = ae_lang();
