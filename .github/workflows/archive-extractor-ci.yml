@@ -1,0 +1,91 @@
+name: Archive Extractor CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  SEVEN_ZIP_URL: https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-x64.tar.xz
+  SEVEN_ZIP_SHA256: 2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e
+
+jobs:
+  regression:
+    name: Regression tests (7-Zip 26.06)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Download and verify official 7-Zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/7z2606-linux-x64.tar.xz"
+          directory="$RUNNER_TEMP/archive-extractor-7zip"
+          mkdir -p "$directory"
+          curl --fail --location --silent --show-error --retry 3 \
+            --proto '=https' --proto-redir '=https' \
+            --output "$archive" "$SEVEN_ZIP_URL"
+          printf '%s  %s\n' "$SEVEN_ZIP_SHA256" "$archive" |
+            sha256sum --strict --check
+          # The Unraid plugin installs the static 7zzs executable as bin/7zz.
+          tar -xJf "$archive" -C "$directory" 7zzs
+          test -x "$directory/7zzs"
+          "$directory/7zzs" i
+          printf 'SEVEN_ZIP=%s\n' "$directory/7zzs" >> "$GITHUB_ENV"
+
+      - name: Run all deletion regression tests
+        shell: bash
+        run: python3 tests/test_delete.py -v
+
+  package:
+    name: Source and plugin consistency
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Verify source coverage and 7-Zip pin
+        shell: bash
+        run: |
+          python3 -B - <<'PY'
+          import os
+          from pathlib import Path
+          import build
+
+          actual = {
+              p.relative_to("src").as_posix()
+              for p in Path("src").rglob("*") if p.is_file()
+          }
+          mapped = [source for source, _, _ in build.FILES]
+          targets = [target for _, target, _ in build.FILES]
+          if actual != set(mapped):
+              raise SystemExit(
+                  f"Unmapped sources: {sorted(actual - set(mapped))}; "
+                  f"missing sources: {sorted(set(mapped) - actual)}"
+              )
+          if len(mapped) != len(set(mapped)) or len(targets) != len(set(targets)):
+              raise SystemExit("Duplicate source or installation path in build.FILES")
+          if (build.SZ_VERSION, build.SZ_URL, build.SZ_SHA256) != (
+              "26.06", os.environ["SEVEN_ZIP_URL"], os.environ["SEVEN_ZIP_SHA256"]
+          ):
+              raise SystemExit("7-Zip version, URL or SHA256 differs from CI")
+          print(f"Source coverage: {len(actual)} files; 7-Zip pin matches")
+          PY
+
+      - name: Rebuild plugin and compare with committed package
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("archive.extractor.plg").getroot().attrib["version"])')"
+          python3 build.py "$version"
+          git diff --exit-code -- archive.extractor.plg
